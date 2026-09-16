@@ -5,7 +5,7 @@
 **Live Demo**: [loca-hongik.vercel.app](https://loca-hongik.vercel.app/)  
 **Backend Repository**: [jiyun0516/6th-loca-backend](https://github.com/jiyun0516/6th-loca-backend)
 
-## 프로젝트 소개
+## Project Overview
 
 LOCA는 넘쳐나는 대중적 정보와 광고성 평점에서 벗어나, 사용자의 취향과 방문 맥락을 바탕으로 홍대 지역의 장소와 새로운 경험을 제안하는 로컬 라이프 서비스입니다.
 
