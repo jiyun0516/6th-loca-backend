@@ -1,4 +1,3 @@
-````markdown
 # LOCA Backend - 취향 기반 로컬 라이프 서비스
 
 > **대중의 별점이 아닌, ‘내 스타일’로 동네를 디깅하다.**
@@ -106,4 +105,3 @@ src/main/java/gdg/hongik/loca
 ├── dto
 └── exception
 ```
-````
