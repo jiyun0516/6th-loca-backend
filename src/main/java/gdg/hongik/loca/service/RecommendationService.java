@@ -39,7 +39,6 @@ public class RecommendationService {
 
     private final PlacePreferenceRepository placePreferenceRepository;
     private final PublicPlaceRepository placeRepository;
-    private final PlacePreferenceUpdater placePreferenceUpdater;
     private final VisitRecordRepository visitRecordRepository;
     private final UserPreferenceRepository userPreferenceRepository;
     private final ForYouScoreCalculator forYouScoreCalculator;
@@ -68,13 +67,6 @@ public class RecommendationService {
     ) {
         if (tagIds == null || tagIds.isEmpty()) {
             throw new InvalidRecommendationRequestException();
-        }
-
-        // dirty 장소 점수 재집계는 **첫 페이지에서만** 실행
-        // - 재집계가 점수를 바꾸므로 스크롤 도중 실행되면 순위가 흔들려 중복/누락이 생김
-        // - 스크롤 중에는 같은 스냅샷을 보고, 반영은 사용자가 탐색을 새로 시작할 때 이뤄짐
-        if (page <= 0) {
-            placePreferenceUpdater.refreshDirty();
         }
 
         // 음수 page 는 PageRequest 가 예외를 던져 500 이 되므로 0 으로 내림
@@ -119,9 +111,6 @@ public class RecommendationService {
         if (reviewCount < FOR_YOU_REQUIRED_REVIEW_COUNT) {
             throw new ForYouLockedException();
         }
-
-        // 리뷰 변경으로 dirty 처리된 장소 선호도 최신화
-        placePreferenceUpdater.refreshDirty();
 
         List<UserPreference> userPreferences =
                 userPreferenceRepository.findByUserId(userId);
