@@ -2,6 +2,7 @@ package gdg.hongik.loca.controller;
 
 import gdg.hongik.loca.dto.common.SliceResponse;
 import gdg.hongik.loca.dto.recommendation.RecommendationResponse;
+import gdg.hongik.loca.service.RecommendationFacade;
 import gdg.hongik.loca.service.RecommendationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ import java.util.List;
 public class RecommendationController {
 
     private final RecommendationService recommendationService;
+    private final RecommendationFacade recommendationFacade;
 
     // GET /api/recommendations/explore?tagIds=1,2,3&page=0
     // - 선택 태그 ANY, 미방문, 점수합 내림차순 (동점은 placeId 오름차순)
@@ -33,7 +35,7 @@ public class RecommendationController {
             @RequestParam List<Integer> tagIds,
             @RequestParam(defaultValue = "0") int page
     ) {
-        return recommendationService.explore(userId, tagIds, page);
+        return recommendationFacade.explore(userId, tagIds, page);
     }
 
     // GET /api/recommendations/for-you/status
@@ -53,6 +55,6 @@ public class RecommendationController {
     public List<ForYouRecommendationResponse> forYou(
             @AuthenticationPrincipal Integer userId
     ) {
-        return recommendationService.forYou(userId);
+        return recommendationFacade.forYou(userId);
     }
 }
