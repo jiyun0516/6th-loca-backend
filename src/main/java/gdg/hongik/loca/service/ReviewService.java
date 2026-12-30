@@ -184,7 +184,7 @@ public class ReviewService {
             record.getImageUrls().clear();
             record.getImageUrls().addAll(request.imageUrls());
 
-            removedImageUrls.forEach(imageStorageService::deleteByUrl);
+            removedImageUrls.forEach(url -> imageStorageService.deleteReviewImage(userId, url));
         }
 
         // 태그가 그대로면 선호도 값이 변할 수 없으므로 재집계를 건너뜀
@@ -211,7 +211,7 @@ public class ReviewService {
         visitRecordRepository.delete(record);
         refreshPreferences(userId, placeId);
 
-        imageUrls.forEach(imageStorageService::deleteByUrl);
+        imageUrls.forEach(url -> imageStorageService.deleteReviewImage(userId, url));
     }
 
     // 리뷰 소유 단건 조회
