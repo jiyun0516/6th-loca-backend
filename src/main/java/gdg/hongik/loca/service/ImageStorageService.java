@@ -121,6 +121,26 @@ public class ImageStorageService {
                 + objectPath;
     }
 
+    // 본인이 업로드한 리뷰 이미지만 삭제
+    // 경로가 reviews/{userId}/{UUID}.확장자 형태가 아니면 무시
+    public void deleteReviewImage(Integer userId, String imageUrl) {
+        if (imageUrl == null) {
+            return;
+        }
+
+        String ownedPrefix = buildPublicUrl("reviews/" + userId + "/");
+        if (!imageUrl.startsWith(ownedPrefix)) {
+            return;
+        }
+
+        String fileName = imageUrl.substring(ownedPrefix.length());
+        if (!fileName.matches("[0-9a-f-]{36}\\.(jpg|png|webp)")) {
+            return;
+        }
+
+        deleteByUrl(imageUrl);
+    }
+
     public void deleteByUrl(String imageUrl) {
         if (imageUrl == null || imageUrl.isBlank()) {
             return;
