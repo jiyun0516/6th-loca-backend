@@ -48,4 +48,39 @@ public interface PlacePreferenceRepository extends JpaRepository<PlacePreference
     @Modifying
     @Query("delete from PlacePreference pp where pp.placeId = :placeId")
     void deleteByPlaceId(@Param("placeId") Integer placeId);
+
+    // ForYou 추천 장소 ID (매칭 점수 상위 N개)
+    // - 사용자와 장소의 태그 점수를 각각 비율로 바꿔 곱한 값의 합
+    // - 삭제된 장소, 이미 방문한 장소 제외
+    // - 동점이면 일치 태그가 많은 순, 그다음 placeId 오름차순
+    @Query(value = """
+            WITH user_weights AS (
+                SELECT tag_id, ROUND(score / NULLIF(SUM(score) OVER (), 0), 6) AS weight
+                FROM user_preferences
+                WHERE user_id = :userId
+            ),
+            place_totals AS (
+                SELECT place_id, SUM(score) AS total
+                FROM place_preferences
+                GROUP BY place_id
+                HAVING SUM(score) > 0
+            )
+            SELECT pp.place_id
+            FROM place_preferences pp
+            JOIN user_weights uw ON uw.tag_id = pp.tag_id
+            JOIN place_totals pt ON pt.place_id = pp.place_id
+            JOIN public_places p ON p.place_id = pp.place_id AND p.deleted_at IS NULL
+            WHERE NOT EXISTS (
+                SELECT 1 FROM visit_records v
+                WHERE v.user_id = :userId AND v.place_id = pp.place_id
+            )
+            GROUP BY pp.place_id
+            HAVING ROUND(SUM(ROUND(pp.score / pt.total, 6) * uw.weight), 6) > 0
+            ORDER BY ROUND(SUM(ROUND(pp.score / pt.total, 6) * uw.weight), 6) DESC,
+                     COUNT(*) DESC,
+                     pp.place_id ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Integer> findForYouPlaceIds(@Param("userId") Integer userId,
+                                     @Param("limit") int limit);
 }

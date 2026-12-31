@@ -1,34 +1,26 @@
 package gdg.hongik.loca.service;
 
 import gdg.hongik.loca.dto.common.SliceResponse;
+import gdg.hongik.loca.dto.recommendation.ForYouRecommendationResponse;
+import gdg.hongik.loca.dto.recommendation.ForYouStatusResponse;
 import gdg.hongik.loca.dto.recommendation.PlaceScoreProjection;
 import gdg.hongik.loca.dto.recommendation.RecommendationResponse;
 import gdg.hongik.loca.entity.PublicPlace;
+import gdg.hongik.loca.exception.ForYouLockedException;
 import gdg.hongik.loca.exception.InvalidRecommendationRequestException;
 import gdg.hongik.loca.repository.PlacePreferenceRepository;
 import gdg.hongik.loca.repository.PublicPlaceRepository;
+import gdg.hongik.loca.repository.VisitRecordRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import gdg.hongik.loca.dto.recommendation.ForYouStatusResponse;
-import gdg.hongik.loca.repository.VisitRecordRepository;
-
-import gdg.hongik.loca.entity.PlacePreference;
-import gdg.hongik.loca.entity.UserPreference;
-import gdg.hongik.loca.entity.VisitRecord;
-import gdg.hongik.loca.exception.ForYouLockedException;
-import gdg.hongik.loca.repository.UserPreferenceRepository;
-import gdg.hongik.loca.dto.recommendation.ForYouRecommendationResponse;
-
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.Set;
-import java.math.BigDecimal;
 
 // 추천 도메인 서비스 계층
 // - Explore: 선택 태그 조합으로 미방문 장소 탐색
@@ -40,8 +32,6 @@ public class RecommendationService {
     private final PlacePreferenceRepository placePreferenceRepository;
     private final PublicPlaceRepository placeRepository;
     private final VisitRecordRepository visitRecordRepository;
-    private final UserPreferenceRepository userPreferenceRepository;
-    private final ForYouScoreCalculator forYouScoreCalculator;
 
     // Explore 페이지 크기
     // - 클라이언트가 지정하지 않음. 장소별 리뷰 조회와 같은 방침 (URL 은 page 하나로 끝남)
@@ -88,12 +78,6 @@ public class RecommendationService {
                 placeMap.get(s.getPlaceId()))));
     }
 
-    // ForYou 추천
-    // - 현재 리뷰가 3개 이상인 사용자만 이용 가능
-    // - 사용자와 장소의 태그 선호도 정규화 후 매칭 점수 계산
-    // - 소프트 삭제 장소, 사용자가 이미 방문한 장소 제외
-    // - 매칭 점수 내림차순 상위 5개
-
     // 현재 리뷰 개수를 기준으로 ForYou 잠금/해금 상태 조회
     public ForYouStatusResponse getForYouStatus(Integer userId) {
         long reviewCount = visitRecordRepository.countByUserId(userId);
@@ -104,7 +88,9 @@ public class RecommendationService {
         );
     }
 
-    // 현재 사용자 취향을 기준으로 미방문 장소 상위 5개 추천
+    // ForYou 추천
+    // - 현재 리뷰가 3개 이상인 사용자만 이용 가능
+    // - 점수 계산과 정렬은 DB에서 처리하고 상위 5개 장소만 조회
     public List<ForYouRecommendationResponse> forYou(Integer userId) {
         long reviewCount = visitRecordRepository.countByUserId(userId);
 
@@ -112,91 +98,21 @@ public class RecommendationService {
             throw new ForYouLockedException();
         }
 
-        List<UserPreference> userPreferences =
-                userPreferenceRepository.findByUserId(userId);
+        List<Integer> placeIds =
+                placePreferenceRepository.findForYouPlaceIds(userId, FOR_YOU_LIMIT);
 
-        List<PlacePreference> placePreferences =
-                placePreferenceRepository.findAll();
-
-        Map<Integer, BigDecimal> scoresByPlace =
-                forYouScoreCalculator.calculate(
-                        userPreferences,
-                        placePreferences
-                );
-
-        Set<Integer> visitedPlaceIds =
-                visitRecordRepository
-                        .findByUserIdOrderByVisitedAtDesc(userId)
-                        .stream()
-                        .map(VisitRecord::getPlaceId)
-                        .collect(Collectors.toSet());
-
-        Map<Integer, PublicPlace> activePlaceMap =
-                placeRepository.findAllByDeletedAtIsNull()
+        Map<Integer, PublicPlace> placeMap =
+                placeRepository.findByPlaceIdInAndDeletedAtIsNull(placeIds)
                         .stream()
                         .collect(Collectors.toMap(
                                 PublicPlace::getPlaceId,
                                 Function.identity()
                         ));
 
-        Set<Integer> userTagIds =
-                userPreferences.stream()
-                        .map(UserPreference::getTagId)
-                        .collect(Collectors.toSet());
-
-        Map<Integer, Long> matchedTagCountsByPlace =
-                placePreferences.stream()
-                        .filter(preference ->
-                                userTagIds.contains(preference.getTagId()))
-                        .collect(Collectors.groupingBy(
-                                PlacePreference::getPlaceId,
-                                Collectors.counting()
-                        ));
-
-        return scoresByPlace.entrySet()
-                .stream()
-                .filter(entry ->
-                        activePlaceMap.containsKey(entry.getKey()))
-                .filter(entry ->
-                        !visitedPlaceIds.contains(entry.getKey()))
-                .sorted((left, right) -> {
-                    int scoreComparison =
-                            right.getValue().compareTo(left.getValue());
-
-                    if (scoreComparison != 0) {
-                        return scoreComparison;
-                    }
-
-                    long leftTagCount =
-                            matchedTagCountsByPlace.getOrDefault(
-                                    left.getKey(),
-                                    0L
-                            );
-
-                    long rightTagCount =
-                            matchedTagCountsByPlace.getOrDefault(
-                                    right.getKey(),
-                                    0L
-                            );
-
-                    int tagCountComparison =
-                            Long.compare(rightTagCount, leftTagCount);
-
-                    if (tagCountComparison != 0) {
-                        return tagCountComparison;
-                    }
-
-                    return Integer.compare(
-                            left.getKey(),
-                            right.getKey()
-                    );
-                })
-                .limit(FOR_YOU_LIMIT)
-                .map(entry ->
-                        ForYouRecommendationResponse.from(
-                                activePlaceMap.get(entry.getKey())
-                        ))
+        // IN 조회는 순서를 보장하지 않으므로 추천 순서대로 다시 정렬
+        return placeIds.stream()
+                .filter(placeMap::containsKey)
+                .map(id -> ForYouRecommendationResponse.from(placeMap.get(id)))
                 .toList();
     }
 }
-
